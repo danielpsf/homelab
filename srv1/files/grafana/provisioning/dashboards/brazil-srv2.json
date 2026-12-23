@@ -45,7 +45,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(adguard_blocked_filtered) / clamp_min(max(adguard_queries), 1) * 100"
+          "expr": "max(adguard_queries_blocked) / clamp_min(max(adguard_queries), 1) * 100"
         }
       ]
     },
