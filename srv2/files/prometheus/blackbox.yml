@@ -1,0 +1,14 @@
+modules:
+  http_2xx:
+    prober: http
+    http:
+      preferred_ip_protocol: "ip4"
+  http_any:
+    prober: http
+    http:
+      preferred_ip_protocol: "ip4"
+      valid_status_codes: [200, 301, 302, 401, 403]
+  icmp:
+    prober: icmp
+    icmp:
+      preferred_ip_protocol: "ip4"

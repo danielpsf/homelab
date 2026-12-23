@@ -9,12 +9,16 @@ DASHBOARD_USERNAME="${DASHBOARD_USERNAME:-kibanaserver}"
 DASHBOARD_PASSWORD="${DASHBOARD_PASSWORD:-kibanaserver}"
 OPENSEARCH_HOSTS="${OPENSEARCH_HOSTS:-https://localhost:9200}"
 
+# single-quoted YAML: 4.14 rejects a password that parses as a number
+sq="'"
+DASHBOARD_USERNAME_Q="${DASHBOARD_USERNAME//$sq/$sq$sq}"
+DASHBOARD_PASSWORD_Q="${DASHBOARD_PASSWORD//$sq/$sq$sq}"
 cat > "$CONFIG_FILE" <<EOF
 server.host: 0.0.0.0
 server.port: 443
 opensearch.hosts: ${OPENSEARCH_HOSTS}
-opensearch.username: ${DASHBOARD_USERNAME}
-opensearch.password: ${DASHBOARD_PASSWORD}
+opensearch.username: '${DASHBOARD_USERNAME_Q}'
+opensearch.password: '${DASHBOARD_PASSWORD_Q}'
 opensearch.ssl.verificationMode: certificate
 opensearch.requestHeadersAllowlist: ["securitytenant","Authorization"]
 opensearch_security.multitenancy.enabled: false

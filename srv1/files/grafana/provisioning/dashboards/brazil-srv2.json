@@ -1,0 +1,125 @@
+{
+  "uid": "brazil-srv2-overview",
+  "title": "Brazil (srv2) Overview",
+  "tags": ["srv1", "srv2", "brazil", "cross-site"],
+  "timezone": "America/Sao_Paulo",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "time": { "from": "now-24h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Download Speed",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "victoriametrics-srv2" },
+      "fieldConfig": { "defaults": { "unit": "bps", "decimals": 1 }, "overrides": [] },
+      "targets": [{ "refId": "A", "expr": "max(speedtest_download_bits_per_second)" }]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Upload Speed",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "victoriametrics-srv2" },
+      "fieldConfig": { "defaults": { "unit": "bps", "decimals": 1 }, "overrides": [] },
+      "targets": [{ "refId": "A", "expr": "max(speedtest_upload_bits_per_second)" }]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "AdGuard Queries",
+      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "victoriametrics-srv2" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [{ "refId": "A", "expr": "max(adguard_num_dns_queries)" }]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "AdGuard Block Ratio",
+      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "victoriametrics-srv2" },
+      "fieldConfig": { "defaults": { "unit": "percent", "decimals": 1 }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(adguard_num_blocked_filtering) / clamp_min(max(adguard_num_dns_queries), 1) * 100"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Pi CPU Temp",
+      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "victoriametrics-srv2" },
+      "fieldConfig": { "defaults": { "unit": "celsius", "decimals": 1 }, "overrides": [] },
+      "targets": [{ "refId": "A", "expr": "max(node_hwmon_temp_celsius) or max(node_thermal_zone_temp)" }]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Brazil ICMP RTT (ms)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "victoriametrics-srv2" },
+      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "probe_icmp_duration_seconds{job=\"ping\", phase=\"rtt\"} * 1000",
+          "legendFormat": "{{humanname}} ({{instance}})"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Brazil Speedtest Throughput",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "victoriametrics-srv2" },
+      "fieldConfig": { "defaults": { "unit": "bps" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "speedtest_download_bits_per_second", "legendFormat": "Download" },
+        { "refId": "B", "expr": "speedtest_upload_bits_per_second", "legendFormat": "Upload" }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Pi CPU & Memory (%)",
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "victoriametrics-srv2" },
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "100 - (avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) * 100)", "legendFormat": "CPU" },
+        { "refId": "B", "expr": "(1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100", "legendFormat": "Memory" }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Brazil Public & Local Service Probes",
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "victoriametrics-srv2" },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": { "text": "DOWN", "color": "red" },
+                "1": { "text": "UP", "color": "green" }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [
+        { "refId": "A", "expr": "probe_success{job=~\"public-sites|service-health\"}", "legendFormat": "{{instance}}" }
+      ]
+    }
+  ]
+}

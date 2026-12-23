@@ -102,3 +102,12 @@
           accountid: "{{HOMEPAGE_VAR_CF_ACCOUNT_ID}}"
           tunnelid: "{{HOMEPAGE_VAR_CF_TUNNEL_ID}}"
           key: "{{HOMEPAGE_VAR_CF_API_TOKEN}}"
+- Brazil (srv2):
+    - AdGuard Home (Brazil):
+        icon: adguard-home
+        href: "https://adguard-br.{{HOMEPAGE_VAR_DOMAIN}}"
+        description: Family-safe DNS filtering (Raspberry Pi)
+    - Grafana (Brazil):
+        icon: grafana
+        href: "https://grafana-br.{{HOMEPAGE_VAR_DOMAIN}}"
+        description: Brazil internet, DNS, and Pi metrics

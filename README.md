@@ -1,6 +1,12 @@
 # Homelab
 
-A single Docker Compose stack running 16 containers with Terraform-managed Cloudflare infrastructure. Everything is Infrastructure as Code — no manual configuration, no secrets in version control.
+Multi-site homelab Infrastructure as Code managing two Docker Compose stacks with shared Terraform-managed Cloudflare infrastructure — no manual configuration, no secrets in version control.
+
+| Stack | Host | Purpose |
+|-------|------|---------|
+| [`srv1/`](srv1/) | `geekom-ubuntu` (Germany Mini PC) | 16 containers: core apps, static sites, Prometheus/Grafana, Wazuh 4.14.10 SIEM |
+| [`srv2/`](srv2/) | Brazil Raspberry Pi (Debian 13 Trixie ARM64, USB boot) | 8 containers: AdGuard Home, VictoriaMetrics, Grafana, probes, Tailscale subnet router |
+| [`terraform/`](terraform/) | Shared Cloudflare state | Both tunnels (`homelab`, `homelab-srv2`), DNS records, Zero Trust Access OTP, WAF/edge hardening |
 
 ## Architecture
 
@@ -202,7 +208,7 @@ graph TD
 
 Terraform manages 31 always-on resources: the random tunnel secret, the tunnel, its ingress config, 10 tunnel DNS records, 6 Zero Trust access apps, and 12 hardening resources in `hardening.tf` (DNSSEC, 3 zone settings, DMARC, 5 CAA records, the managed and custom WAF rulesets). Each app covers a whole hostname and requires email OTP before reaching the application. Gotify uses token-based authentication only (the Android app cannot handle Cloudflare Access OTP).
 
-The apex `<domain>` (with `www.` redirecting to it) and `tolon.<domain>` are public static sites with no Access app (see [`apps/tolon-site/README.md`](apps/tolon-site/README.md)). The Homepage dashboard lives at `home.<domain>`. Two groups of resources are conditional:
+The apex `<domain>` (with `www.` redirecting to it) and `tolon.<domain>` are public static sites with no Access app (see [`srv1/apps/tolon-site/README.md`](srv1/apps/tolon-site/README.md)). The Homepage dashboard lives at `home.<domain>`. Two groups of resources are conditional:
 
 | File | Resource | Switch | API token permission |
 |------|----------|--------|----------------------|
@@ -210,6 +216,8 @@ The apex `<domain>` (with `www.` redirecting to it) and `tolon.<domain>` are pub
 | `email_routing.tf` | Email Routing settings, DNS, the verified admin address and a rule that forwards `tolon@<domain>` to the admin address | `enable_tolon_contact = true` | Zone > Email Routing Rules > Edit, Account > Email Routing Addresses > Edit |
 
 Both switches are on in the real `terraform.tfvars`. Email Routing adds the MX and SPF records at the zone apex, and Cloudflare creates its own DKIM record, which is not in Terraform. The token in use also has Zone > Zone Settings > Edit.
+
+`terraform/srv2.tf` adds a separate Cloudflare Tunnel (`homelab-srv2`), DNS CNAMEs, and Zero Trust Access OTP apps for Brazil (`adguard-br.<domain>`, `grafana-br.<domain>`), with `srv2_tunnel_token` and `srv2_tunnel_id` outputs. Existing `srv1` resources are unchanged.
 
 ### Running OpenTofu
 
@@ -240,7 +248,7 @@ A full `tofu plan` is clean. The Grafana Access app has an extra `allow-mcp` pol
 | **wazuh-indexer** | OpenSearch alert storage | Internal only | - |
 | **wazuh-manager** | SIEM analysis engine | Internal only | 1514, 1515, 55000 |
 | **wazuh-dashboard** | Security monitoring UI | `https://wazuh.domain.com` | - |
-| **tolon-site** | Static results page of the Tolon icon poll ([details](apps/tolon-site/README.md)) | `https://tolon.domain.com` | - |
+| **tolon-site** | Static results page of the Tolon icon poll ([details](srv1/apps/tolon-site/README.md)) | `https://tolon.domain.com` | - |
 | **site** | Personal site, static pages and CV PDFs | `https://domain.com` (`www.` redirects) | - |
 
 ## Security
@@ -250,7 +258,7 @@ Every public service is protected by two layers:
 1. **Cloudflare Zero Trust** — email OTP gate before any traffic reaches the server
 2. **Application-level login** — each service has its own credentials
 
-**Exception, Tolon site:** `tolon.<domain>` has no Access gate. It is a static page with no backend, no database and no forms. nginx adds per-IP request limits, the security headers and a Cloudflare edge rate limit. See [`apps/tolon-site/README.md`](apps/tolon-site/README.md).
+**Exception, Tolon site:** `tolon.<domain>` has no Access gate. It is a static page with no backend, no database and no forms. nginx adds per-IP request limits, the security headers and a Cloudflare edge rate limit. See [`srv1/apps/tolon-site/README.md`](srv1/apps/tolon-site/README.md).
 
 **Exception, personal site:** the apex `<domain>` serves the personal site with the same design as the Tolon site: static files only, GET and HEAD only, a strict CSP with no third-party origins, nginx per-IP limits and the shared edge rate limit.
 
@@ -277,14 +285,15 @@ All containers follow a hardened baseline:
 - **Terraform**: Sensitive values in `terraform.tfvars` (gitignored). API token marked `sensitive = true`.
 - **Homepage**: Uses `{{HOMEPAGE_VAR_*}}` template syntax — credentials injected via environment variables at runtime.
 - **Portainer**: Admin password stored as a Docker secret (`./secrets/`).
-- **Wazuh**: TLS certificates in `files/wazuh/certs/` (gitignored).
+- **Wazuh**: TLS certificates in `srv1/files/wazuh/certs/` (gitignored).
+- **AdGuard Home (`srv2`)**: Rendered config with bcrypt hash in `srv2/files/adguard/conf/AdGuardHome.yaml` (gitignored).
 
 ### Encrypted Files (git-crypt)
 
 Some configuration files are version-controlled but encrypted at rest in the repository using [git-crypt](https://github.com/AGWA/git-crypt). These files contain security-sensitive data (e.g., Wazuh detection suppression rules that reveal monitoring blind spots) and appear as binary blobs in the repo unless unlocked.
 
 **Currently encrypted files:**
-- `files/wazuh/rules/local_rules.xml` — Custom Wazuh rules that suppress known false positives
+- `srv1/files/wazuh/rules/local_rules.xml` — Custom Wazuh rules that suppress known false positives
 
 **How it works:**
 - Files matching patterns in `.gitattributes` are transparently encrypted on commit and decrypted on checkout
@@ -309,7 +318,7 @@ git-crypt unlock /tmp/homelab-git-crypt-key
 
 # 5. Verify and clean up
 git-crypt status          # should show "encrypted:" for protected files
-file files/wazuh/rules/local_rules.xml   # should show "XML" or "text"
+file srv1/files/wazuh/rules/local_rules.xml   # should show "XML" or "text"
 rm /tmp/homelab-git-crypt-key
 ```
 
@@ -334,72 +343,47 @@ The skill is defined in `.opencode/skills/security-analyst/SKILL.md` and can be 
 
 ```
 homelab/
-├── docker-compose.yml              # All 16 services
-├── .env.sample                     # Environment template (copy to .env)
 ├── .gitattributes                  # git-crypt encryption patterns
 ├── .gitignore
 ├── .opencode/
 │   └── skills/
 │       └── security-analyst/       # OpenCode skill for Wazuh alert investigation
-│           └── SKILL.md
 ├── .local/                         # Local-only security data (gitignored)
-│   └── security/
-│       ├── false-positives.yml     # Known FP catalog (auto-maintained)
-│       ├── investigations/         # Dated investigation reports
-│       └── scans/                  # Trivy and CVE scan results
-├── apps/
-│   ├── site/                       # Personal site at the apex
-│   │   ├── nginx.conf              # Headers, CSP, caching, rate limit
-│   │   └── web/                    # Built pages, deployed by rsync (gitignored)
-│   └── tolon-site/                 # Static results page of the Tolon icon poll (see its README)
-│       ├── nginx.conf              # Headers, caching, rate limit
-│       ├── web/                    # Results page, /preview/
-│       └── preview-build/          # build.sh: browser build of the real Tolon UI
-├── data/                           # Runtime data (gitignored)
-├── secrets/                        # Docker secrets (gitignored contents)
-├── files/
-│   ├── grafana/
-│   │   └── provisioning/
-│   │       ├── dashboards/         # 4 pre-built dashboards
-│   │       │   ├── homelab-overview.json
-│   │       │   ├── internet-connection.json
-│   │       │   ├── n8n-system-health.json
-│   │       │   └── node-exporter-host.json
-│   │       └── datasources/
-│   │           └── datasource.yml
-│   ├── homepage/
-│   │   ├── services.yaml           # Dashboard service definitions
-│   │   ├── settings.yaml           # Layout configuration
-│   │   ├── bookmarks.yaml
-│   │   └── docker.yaml             # Docker socket config
-│   ├── n8n/
-│   │   └── workflows/
-│   │       └── wazuh-ai-triage.json  # Sanitized workflow (import into n8n)
-│   ├── prometheus/
-│   │   ├── prometheus.yml          # Scrape configs
-│   │   ├── blackbox.yml            # Probe configuration
-│   │   └── pinghosts.yaml          # ICMP targets
-│   └── wazuh/
-│       ├── ossec.conf              # Manager configuration
-│       ├── integrations/
-│       │   └── custom-n8n          # Alert -> n8n webhook script
-│       ├── rules/
-│       │   └── local_rules.xml     # Custom suppression rules (git-crypt encrypted)
-│       ├── certs/                  # TLS certificates (gitignored)
-│       ├── indexer/
-│       │   ├── opensearch.yml
-│       │   └── internal_users.yml  # Bcrypt password hashes
-│       └── dashboard/
-│           └── entrypoint.sh
+├── srv1/                           # Germany Mini PC (geekom-ubuntu), name: homelab
+│   ├── docker-compose.yml          # All 16 services (preserves homelab_* volumes)
+│   ├── .env.sample                 # Environment template (copy to srv1/.env)
+│   ├── apps/
+│   │   ├── site/                   # Personal site at the apex
+│   │   └── tolon-site/             # Static results page of the Tolon icon poll
+│   ├── data/                       # Runtime data (gitignored)
+│   ├── secrets/                    # Docker secrets (gitignored contents)
+│   └── files/
+│       ├── grafana/                # Provisioning + 5 dashboards (incl. brazil-srv2.json)
+│       ├── homepage/               # Services (incl. Brazil srv2 group), settings, widgets
+│       ├── n8n/workflows/          # Sanitized Wazuh AI triage workflow
+│       ├── prometheus/             # Scrape configs, blackbox, pinghosts
+│       └── wazuh/                  # ossec.conf, 4.14.10 indexer/dashboard configs, encrypted local_rules.xml
+├── srv2/                           # Brazil Raspberry Pi (ARM64), name: homelab-srv2 (see srv2/README.md)
+│   ├── README.md
+│   ├── docker-compose.yml          # 8 ARM64 services
+│   ├── .env.sample
+│   ├── scripts/
+│   │   ├── bootstrap-host.sh       # Idempotent Pi OS/Docker/Tailscale/UFW bootstrap
+│   │   └── render-adguard-config.py # Template -> mode 0600 AdGuardHome.yaml
+│   └── files/
+│       ├── adguard/                # AdGuardHome.yaml.tmpl + gitignored conf/AdGuardHome.yaml
+│       ├── grafana/                # VictoriaMetrics datasource + 3 dashboards
+│       └── prometheus/             # VictoriaMetrics promscrape config, blackbox, BR pinghosts
 └── terraform/
-    ├── main.tf                     # Tunnel + ingress config
-    ├── dns.tf                      # CNAME records
-    ├── access.tf                   # Zero Trust access policies
+    ├── main.tf                     # srv1 tunnel + ingress config
+    ├── dns.tf                      # srv1 CNAME records
+    ├── access.tf                   # srv1 Zero Trust access policies
+    ├── srv2.tf                     # srv2 tunnel + ingress + DNS + Access OTP
     ├── ratelimit.tf                # Opt-in edge rate limit
     ├── hardening.tf                # DNSSEC, TLS, DMARC, CAA, WAF rules
     ├── email_routing.tf            # Opt-in contact address forwarding
     ├── variables.tf
-    ├── outputs.tf
+    ├── outputs.tf                  # srv1 + srv2 tunnel IDs & tokens
     ├── versions.tf
     └── terraform.tfvars.sample     # Terraform variables template
 ```
@@ -424,18 +408,20 @@ cd homelab
 # Decrypt sensitive config files (see "Encrypted Files" section for key recovery)
 git-crypt unlock /path/to/homelab-git-crypt-key
 
-# Docker environment
-cp .env.sample .env
-# Edit .env with your values (domain, passwords, API keys, etc.)
+# Docker environment (srv1)
+cp srv1/.env.sample srv1/.env
+# Edit srv1/.env with your values (domain, passwords, API keys, etc.)
 
 # Terraform variables
 cp terraform/terraform.tfvars.sample terraform/terraform.tfvars
 # Edit terraform.tfvars with Cloudflare credentials
 ```
 
+For `srv2` (Brazil Raspberry Pi), follow [`srv2/README.md`](srv2/README.md).
+
 ### 2. Generate Wazuh certificates
 
-Follow the [Wazuh Docker deployment guide](https://documentation.wazuh.com/current/deployment-options/docker/wazuh-container.html) to generate TLS certificates, then place them in `files/wazuh/certs/`.
+Follow the [Wazuh Docker deployment guide](https://documentation.wazuh.com/current/deployment-options/docker/wazuh-container.html) to generate TLS certificates, then place them in `srv1/files/wazuh/certs/`.
 
 ### 3. Create required volumes and secrets
 
@@ -445,8 +431,8 @@ docker volume create homelab_prometheus_data
 docker volume create homelab_grafana_data
 
 # Portainer admin password (Docker secret)
-mkdir -p secrets
-docker run --rm httpd:2-alpine htpasswd -nbB admin 'YourPassword' | cut -d: -f2 > secrets/portainer_admin_password
+mkdir -p srv1/secrets
+docker run --rm httpd:2-alpine htpasswd -nbB admin 'YourPassword' | cut -d: -f2 > srv1/secrets/portainer_admin_password
 ```
 
 ### 4. Deploy infrastructure
@@ -457,15 +443,19 @@ cd terraform
 tofu init    # or: terraform init
 tofu apply   # or: terraform apply (see "Running OpenTofu")
 
-# Copy the tunnel token from output to .env (CLOUDFLARE_TUNNEL_TOKEN)
+# Copy the tunnel tokens from outputs to srv1/.env and srv2/.env (CLOUDFLARE_TUNNEL_TOKEN)
 cd ..
 ```
 
 ### 5. Start services
 
 ```bash
+# On geekom-ubuntu (srv1) — name: homelab preserves existing volumes/networks
+cd srv1
 docker compose up -d
 ```
+
+> **Note when migrating an existing `geekom-ubuntu` checkout:** move your untracked `.env`, `secrets/`, `files/wazuh/certs/`, and `data/` into `srv1/` before running `docker compose up -d` inside `srv1/`.
 
 ### 6. Set up Gotify (optional)
 
@@ -479,15 +469,15 @@ docker compose up -d
 1. Open n8n at `https://n8n.<your-domain>`
 2. Create SMTP and Google Gemini credentials
 3. Create a Data Table named `wazuh_alerts` with columns: `alert_id` (string), `rule_id` (string), `rule_level` (number), `rule_description` (string), `agent_name` (string), `timestamp` (string), `full_log` (string), `location` (string), `decoder` (string), `rule_groups` (string), `alert_json` (string), `processed` (boolean), `received_at` (string)
-4. Import `files/n8n/workflows/wazuh-ai-triage.json`
+4. Import `srv1/files/n8n/workflows/wazuh-ai-triage.json`
 5. Update placeholder values: `YOUR_DATA_TABLE_ID`, `YOUR_GEMINI_CREDENTIAL_ID`, `YOUR_SMTP_CREDENTIAL_ID`, `YOUR_GOTIFY_APP_TOKEN`, and the email addresses
 6. Activate the workflow
 
 ### 8. Static sites
 
-Tolon: no setup beyond `docker compose up -d tolon-site`. The page is static; see [`apps/tolon-site/README.md`](apps/tolon-site/README.md).
+Tolon: no setup beyond `docker compose up -d tolon-site` (from `srv1/`). The page is static; see [`srv1/apps/tolon-site/README.md`](srv1/apps/tolon-site/README.md).
 
-Personal site: copy the built pages into `apps/site/web/` (for example `rsync -a --delete <build>/ apps/site/web/`), then `docker compose up -d site`. If the inline JSON-LD changes, update its `sha256` hashes in the CSP in `apps/site/nginx.conf`.
+Personal site: copy the built pages into `srv1/apps/site/web/` (for example `rsync -a --delete <build>/ srv1/apps/site/web/`), then `docker compose up -d site` (from `srv1/`). If the inline JSON-LD changes, update its `sha256` hashes in the CSP in `srv1/apps/site/nginx.conf`.
 
 ### 9. Install Wazuh agent (optional)
 
@@ -500,16 +490,17 @@ Install the Wazuh agent on the host to monitor the system itself:
 
 ## Grafana Dashboards
 
-Four pre-provisioned dashboards are included:
+Five pre-provisioned dashboards are included in `srv1/`:
 
 - **Homelab Overview** — container status, service health, resource usage
 - **Internet Connection** — latency, packet loss, uptime probes, speedtest history
 - **n8n System Health** — workflow executions, errors, API latency
 - **Node Exporter Host** — CPU, memory, disk, network metrics
+- **Brazil (srv2) Overview** — cross-site metrics from `srv2` VictoriaMetrics over Tailscale
 
 ## Updating Wazuh Password Hashes
 
-The `files/wazuh/indexer/internal_users.yml` file contains bcrypt-hashed passwords. When deploying your own instance, regenerate them:
+The `srv1/files/wazuh/indexer/internal_users.yml` file contains bcrypt-hashed passwords. When deploying your own instance, regenerate them:
 
 ```bash
 # Generate a bcrypt hash for your password

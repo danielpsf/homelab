@@ -3,4 +3,5 @@
 # Key must be exported and backed up externally for recovery.
 
 # Wazuh custom rules — reveals detection blind spots / suppressed alerts
-files/wazuh/rules/local_rules.xml filter=git-crypt diff=git-crypt
+srv1/files/wazuh/rules/local_rules.xml filter=git-crypt diff=git-crypt
+**/wazuh/rules/local_rules.xml filter=git-crypt diff=git-crypt

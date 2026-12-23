@@ -1,0 +1,6 @@
+- targets:  # host;humanname;routing;switching;module
+    - 192.168.0.1;TP-Link Router (LAN);local;lan;icmp
+    - 200.160.7.186;NIC.br IX.br SP (a.st1.ntp.br);br;wan;icmp
+    - 200.160.0.8;NIC.br (b.st1.ntp.br);br;wan;icmp
+    - 1.1.1.1;Cloudflare GRU;anycast;wan;icmp
+    - 8.8.8.8;Google GRU;anycast;wan;icmp

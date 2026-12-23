@@ -1,0 +1,186 @@
+{
+  "uid": "adguard-dns-overview",
+  "title": "AdGuard Home DNS Overview",
+  "tags": ["srv2", "brazil", "adguard", "dns"],
+  "timezone": "America/Sao_Paulo",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-24h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "AdGuard Running",
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": { "text": "STOPPED", "color": "red" },
+                "1": { "text": "UP", "color": "green" }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [{ "refId": "A", "expr": "max(adguard_running)" }]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Protection Enabled",
+      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": { "text": "OFF", "color": "red" },
+                "1": { "text": "ON", "color": "green" }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [{ "refId": "A", "expr": "max(adguard_protection_enabled)" }]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Total DNS Queries",
+      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [{ "refId": "A", "expr": "max(adguard_num_dns_queries)" }]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Blocked Queries",
+      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [{ "refId": "A", "expr": "max(adguard_num_blocked_filtering)" }]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Block Ratio",
+      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "fieldConfig": { "defaults": { "unit": "percent", "decimals": 1 }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(adguard_num_blocked_filtering) / clamp_min(max(adguard_num_dns_queries), 1) * 100"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Avg Processing Time",
+      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "fieldConfig": { "defaults": { "unit": "s", "decimals": 4 }, "overrides": [] },
+      "targets": [{ "refId": "A", "expr": "max(adguard_avg_processing_time)" }]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "DNS Queries vs Blocked",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "adguard_num_dns_queries", "legendFormat": "Total Queries" },
+        { "refId": "B", "expr": "adguard_num_blocked_filtering", "legendFormat": "Blocked (Filtering)" }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Family & Security Blocks",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "adguard_num_replaced_parental", "legendFormat": "Parental" },
+        { "refId": "B", "expr": "adguard_num_replaced_safebrowsing", "legendFormat": "Safe Browsing" },
+        { "refId": "C", "expr": "adguard_num_replaced_safesearch", "legendFormat": "Safe Search" }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "bargauge",
+      "title": "Top Queried Domains",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(10, adguard_top_queried_domains)",
+          "legendFormat": "{{domain}}",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "bargauge",
+      "title": "Top Blocked Domains",
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(10, adguard_top_blocked_domains)",
+          "legendFormat": "{{domain}}",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "bargauge",
+      "title": "Top Clients",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(10, adguard_top_clients)",
+          "legendFormat": "{{client}}",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "bargauge",
+      "title": "DNS Query Types",
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 20 },
+      "datasource": { "type": "prometheus", "uid": "victoriametrics" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "adguard_query_types",
+          "legendFormat": "{{type}}",
+          "instant": true
+        }
+      ]
+    }
+  ]
+}

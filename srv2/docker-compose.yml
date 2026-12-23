@@ -1,0 +1,187 @@
+name: homelab-srv2
+
+networks:
+  tunnel:
+  monitoring:
+
+volumes:
+  adguard_work:
+  victoriametrics_data:
+  grafana_data:
+
+services:
+  cloudflared:
+    image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:2026.10.4}
+    container_name: cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
+    networks:
+      - tunnel
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp
+
+  adguardhome:
+    image: ${ADGUARDHOME_IMAGE:-adguard/adguardhome:latest}
+    container_name: adguardhome
+    restart: unless-stopped
+    environment:
+      - TZ=${TZ:-America/Sao_Paulo}
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+      - "127.0.0.1:3000:3000/tcp"
+    volumes:
+      - ./files/adguard/conf:/opt/adguardhome/conf
+      - adguard_work:/opt/adguardhome/work
+    networks:
+      - tunnel
+      - monitoring
+    security_opt:
+      - no-new-privileges:true
+
+  adguard-exporter:
+    image: ${ADGUARD_EXPORTER_IMAGE:-ebrianne/adguard-exporter:latest}
+    container_name: adguard-exporter
+    restart: unless-stopped
+    depends_on:
+      - adguardhome
+    environment:
+      - adguard_protocol=http
+      - adguard_hostname=adguardhome
+      - adguard_port=3000
+      - adguard_username=${ADGUARD_ADMIN_USER:-admin}
+      - adguard_password=${ADGUARD_ADMIN_PASSWORD}
+      - interval=10s
+      - log_limit=1000
+      - server_port=9617
+    networks:
+      - monitoring
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp
+
+  victoriametrics:
+    image: ${VICTORIAMETRICS_IMAGE:-victoriametrics/victoria-metrics:latest}
+    container_name: victoriametrics
+    restart: unless-stopped
+    command:
+      - -storageDataPath=/storage
+      - -retentionPeriod=12
+      - -memory.allowedBytes=256MB
+      - -promscrape.config=/etc/prometheus/prometheus.yml
+    ports:
+      - "${TAILSCALE_IPV4:-127.0.0.1}:8428:8428/tcp"
+    volumes:
+      - victoriametrics_data:/storage
+      - ./files/prometheus:/etc/prometheus:ro
+    networks:
+      - monitoring
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp
+
+  grafana:
+    image: ${GRAFANA_IMAGE:-grafana/grafana-oss:latest}
+    container_name: grafana
+    restart: unless-stopped
+    depends_on:
+      - victoriametrics
+    environment:
+      - TZ=${TZ:-America/Sao_Paulo}
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_SERVER_ROOT_URL=https://grafana-br.${DOMAIN}
+    ports:
+      - "127.0.0.1:3001:3000/tcp"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./files/grafana/provisioning:/etc/grafana/provisioning:ro
+    networks:
+      - tunnel
+      - monitoring
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp
+
+  node-exporter:
+    image: ${NODE_EXPORTER_IMAGE:-prom/node-exporter:latest}
+    container_name: node-exporter
+    restart: unless-stopped
+    pid: host
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/rootfs
+      - --collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    networks:
+      - monitoring
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp
+
+  blackbox-exporter:
+    image: ${BLACKBOX_EXPORTER_IMAGE:-prom/blackbox-exporter:latest}
+    container_name: blackbox-exporter
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/blackbox_exporter/config.yml
+    volumes:
+      - ./files/prometheus/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+    networks:
+      - monitoring
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_RAW
+    tmpfs:
+      - /tmp
+
+  speedtest-exporter:
+    image: ${SPEEDTEST_EXPORTER_IMAGE:-miguelndecarvalho/speedtest-exporter:latest}
+    container_name: speedtest-exporter
+    restart: unless-stopped
+    networks:
+      - monitoring
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp
+      - /home/speedtest/.config
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:9798/"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s

@@ -1,0 +1,19 @@
+apiVersion: 1
+
+datasources:
+  - name: prometheus
+    type: prometheus
+    access: proxy
+    orgId: 1
+    url: http://prometheus:9090
+    isDefault: true
+    editable: true
+  # Replace SRV2_TAILSCALE_IP with srv2's Tailscale IPv4 once joined to the tailnet
+  - name: VictoriaMetrics (Brazil srv2)
+    uid: victoriametrics-srv2
+    type: prometheus
+    access: proxy
+    orgId: 1
+    url: http://SRV2_TAILSCALE_IP:8428
+    isDefault: false
+    editable: true

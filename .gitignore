@@ -1,19 +1,27 @@
 # Environment secrets
 .env
+**/.env
+**/.env.*
+!**/.env.sample
 secrets/
+**/secrets/
 
 # Terraform
 terraform/.terraform/
 terraform/*.tfstate
-terraform/*.tfstate.backup
+terraform/*.tfstate*
 terraform/*.backup
 terraform/terraform.tfvars
 
 # Wazuh certificates (contain private keys)
-files/wazuh/certs/
+**/files/wazuh/certs/
+
+# AdGuard Home rendered config (contains admin bcrypt hash)
+srv2/files/adguard/conf/AdGuardHome.yaml
 
 # Runtime data
 data/
+**/data/
 
 # OS
 .DS_Store
@@ -31,4 +39,5 @@ Thumbs.db
 
 # Local security data (investigation reports, scans, FP catalog)
 .local/
+**/.local/
 
