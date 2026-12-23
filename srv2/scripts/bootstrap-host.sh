@@ -16,7 +16,7 @@ echo "==> Checking Raspberry Pi bootloader order"
 if command -v vcgencmd >/dev/null 2>&1; then
   CURRENT_BOOT_ORDER="$(vcgencmd bootloader_config | awk -F= '/^BOOT_ORDER=/{print $2}' || true)"
   echo "Current BOOT_ORDER=${CURRENT_BOOT_ORDER:-unknown}"
-  if [[ -n "${CURRENT_BOOT_ORDER}" && "${CURRENT_BOOT_ORDER}" != "0xf14" ]]; then
+  if [[ "${CURRENT_BOOT_ORDER}" != "0xf14" ]]; then
     if command -v rpi-eeprom-config >/dev/null 2>&1; then
       TMP_CFG="$(mktemp)"
       rpi-eeprom-config > "${TMP_CFG}"
