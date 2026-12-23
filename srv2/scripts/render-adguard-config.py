@@ -86,11 +86,13 @@ def main() -> int:
         print("ADGUARD_ADMIN_PASSWORD must be set in srv2/.env.", file=sys.stderr)
         return 1
 
+    domain = env.get("DOMAIN", "danielpsf.net").strip() or "danielpsf.net"
     password_hash = hash_password(username, password)
     rendered = (
         TEMPLATE_FILE.read_text(encoding="utf-8")
         .replace("__ADGUARD_ADMIN_USER__", yaml_escape(username))
         .replace("__ADGUARD_PASSWORD_HASH__", yaml_escape(password_hash))
+        .replace("__ADGUARD_DOMAIN__", yaml_escape(domain))
     )
 
     OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)

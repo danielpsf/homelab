@@ -49,9 +49,11 @@ apt-get update -qq
 apt-get install -y --no-install-recommends \
   apache2-utils \
   ca-certificates \
+  certbot \
   curl \
   ethtool \
   jq \
+  python3-certbot-dns-cloudflare \
   ufw
 
 echo "==> Checking systemd-resolved DNSStubListener on port 53"
@@ -130,8 +132,16 @@ ufw default allow outgoing
 ufw allow 22/tcp comment 'SSH'
 ufw allow from 192.168.0.0/24 to any port 53 proto tcp comment 'DNS LAN TCP'
 ufw allow from 192.168.0.0/24 to any port 53 proto udp comment 'DNS LAN UDP'
+ufw allow from 192.168.0.0/24 to any port 443 proto tcp comment 'AdGuard DoH LAN TCP'
+ufw allow from 192.168.0.0/24 to any port 443 proto udp comment 'AdGuard DoH LAN UDP'
+ufw allow from 192.168.0.0/24 to any port 853 proto tcp comment 'AdGuard DoT LAN TCP'
+ufw allow from 192.168.0.0/24 to any port 853 proto udp comment 'AdGuard DoQ LAN UDP'
 ufw allow from 100.64.0.0/10 to any port 53 proto tcp comment 'DNS Tailscale TCP'
 ufw allow from 100.64.0.0/10 to any port 53 proto udp comment 'DNS Tailscale UDP'
+ufw allow from 100.64.0.0/10 to any port 443 proto tcp comment 'AdGuard DoH Tailscale TCP'
+ufw allow from 100.64.0.0/10 to any port 443 proto udp comment 'AdGuard DoH Tailscale UDP'
+ufw allow from 100.64.0.0/10 to any port 853 proto tcp comment 'AdGuard DoT Tailscale TCP'
+ufw allow from 100.64.0.0/10 to any port 853 proto udp comment 'AdGuard DoQ Tailscale UDP'
 ufw allow in on tailscale0 comment 'Tailscale interface'
 ufw --force enable
 
