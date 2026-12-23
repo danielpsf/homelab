@@ -33,7 +33,7 @@
       "gridPos": { "h": 4, "w": 4, "x": 12, "y": 0 },
       "datasource": { "type": "prometheus", "uid": "victoriametrics-srv2" },
       "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
-      "targets": [{ "refId": "A", "expr": "max(adguard_num_dns_queries)" }]
+      "targets": [{ "refId": "A", "expr": "max(adguard_queries)" }]
     },
     {
       "id": 4,
@@ -45,7 +45,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(adguard_num_blocked_filtering) / clamp_min(max(adguard_num_dns_queries), 1) * 100"
+          "expr": "max(adguard_blocked_filtered) / clamp_min(max(adguard_queries), 1) * 100"
         }
       ]
     },

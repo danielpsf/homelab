@@ -59,7 +59,7 @@
       "gridPos": { "h": 4, "w": 4, "x": 8, "y": 0 },
       "datasource": { "type": "prometheus", "uid": "victoriametrics" },
       "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
-      "targets": [{ "refId": "A", "expr": "max(adguard_num_dns_queries)" }]
+      "targets": [{ "refId": "A", "expr": "max(adguard_queries)" }]
     },
     {
       "id": 4,
@@ -68,7 +68,7 @@
       "gridPos": { "h": 4, "w": 4, "x": 12, "y": 0 },
       "datasource": { "type": "prometheus", "uid": "victoriametrics" },
       "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
-      "targets": [{ "refId": "A", "expr": "max(adguard_num_blocked_filtering)" }]
+      "targets": [{ "refId": "A", "expr": "max(adguard_blocked_filtered)" }]
     },
     {
       "id": 5,
@@ -80,7 +80,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(adguard_num_blocked_filtering) / clamp_min(max(adguard_num_dns_queries), 1) * 100"
+          "expr": "max(adguard_blocked_filtered) / clamp_min(max(adguard_queries), 1) * 100"
         }
       ]
     },
@@ -91,7 +91,7 @@
       "gridPos": { "h": 4, "w": 4, "x": 20, "y": 0 },
       "datasource": { "type": "prometheus", "uid": "victoriametrics" },
       "fieldConfig": { "defaults": { "unit": "s", "decimals": 4 }, "overrides": [] },
-      "targets": [{ "refId": "A", "expr": "max(adguard_avg_processing_time)" }]
+      "targets": [{ "refId": "A", "expr": "max(adguard_avg_processing_time_seconds)" }]
     },
     {
       "id": 7,
@@ -101,8 +101,8 @@
       "datasource": { "type": "prometheus", "uid": "victoriametrics" },
       "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
       "targets": [
-        { "refId": "A", "expr": "adguard_num_dns_queries", "legendFormat": "Total Queries" },
-        { "refId": "B", "expr": "adguard_num_blocked_filtering", "legendFormat": "Blocked (Filtering)" }
+        { "refId": "A", "expr": "adguard_queries", "legendFormat": "Total Queries" },
+        { "refId": "B", "expr": "adguard_blocked_filtered", "legendFormat": "Blocked (Filtering)" }
       ]
     },
     {
@@ -113,9 +113,8 @@
       "datasource": { "type": "prometheus", "uid": "victoriametrics" },
       "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
       "targets": [
-        { "refId": "A", "expr": "adguard_num_replaced_parental", "legendFormat": "Parental" },
-        { "refId": "B", "expr": "adguard_num_replaced_safebrowsing", "legendFormat": "Safe Browsing" },
-        { "refId": "C", "expr": "adguard_num_replaced_safesearch", "legendFormat": "Safe Search" }
+        { "refId": "A", "expr": "adguard_blocked_safebrowsing", "legendFormat": "Safe Browsing" },
+        { "refId": "B", "expr": "adguard_blocked_safesearch", "legendFormat": "Safe Search" }
       ]
     },
     {

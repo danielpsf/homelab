@@ -47,20 +47,17 @@ services:
       - no-new-privileges:true
 
   adguard-exporter:
-    image: ${ADGUARD_EXPORTER_IMAGE:-ebrianne/adguard-exporter:latest}
+    image: ${ADGUARD_EXPORTER_IMAGE:-ghcr.io/henrywhitaker3/adguard-exporter:latest}
     container_name: adguard-exporter
     restart: unless-stopped
     depends_on:
       - adguardhome
     environment:
-      - adguard_protocol=http
-      - adguard_hostname=adguardhome
-      - adguard_port=3000
-      - adguard_username=${ADGUARD_ADMIN_USER:-admin}
-      - adguard_password=${ADGUARD_ADMIN_PASSWORD}
-      - interval=10s
-      - log_limit=1000
-      - server_port=9617
+      - ADGUARD_SERVERS=http://adguardhome:3000
+      - ADGUARD_USERNAMES=${ADGUARD_ADMIN_USER:-admin}
+      - ADGUARD_PASSWORDS=${ADGUARD_ADMIN_PASSWORD}
+      - INTERVAL=15s
+      - BIND_ADDR=:9618
     networks:
       - monitoring
     security_opt:
