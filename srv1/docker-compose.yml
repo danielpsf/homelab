@@ -349,7 +349,7 @@ services:
       - ./files/wazuh/certs/wazuh.indexer-key.pem:/usr/share/wazuh-indexer/config/certs/indexer-key.pem:ro
       - ./files/wazuh/certs/admin.pem:/usr/share/wazuh-indexer/config/certs/admin.pem:ro
       - ./files/wazuh/certs/admin-key.pem:/usr/share/wazuh-indexer/config/certs/admin-key.pem:ro
-      - ./files/wazuh/indexer/internal_users.yml:/usr/share/wazuh-indexer/config/opensearch-security/internal_users.yml:ro
+      - ./secrets/internal_users.yml:/usr/share/wazuh-indexer/config/opensearch-security/internal_users.yml:ro
     networks:
       - wazuh
     ulimits:
@@ -405,8 +405,7 @@ services:
     networks:
       - wazuh
     ports:
-      - "1514:1514"
-      - "1515:1515"
+      - "127.0.0.1:1514:1514"
       - "127.0.0.1:55000:55000"
     ulimits:
       memlock:
@@ -416,7 +415,7 @@ services:
         soft: 655360
         hard: 655360
     healthcheck:
-      test: ["CMD-SHELL", "curl -ku ${WAZUH_API_USERNAME}:${WAZUH_API_PASSWORD} -s -f -X POST https://localhost:55000/security/user/authenticate?raw=true -o /dev/null || exit 1"]
+      test: ["CMD-SHELL", "curl -ku \"$$API_USERNAME:$$API_PASSWORD\" -s -f -X POST https://localhost:55000/security/user/authenticate?raw=true -o /dev/null || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5

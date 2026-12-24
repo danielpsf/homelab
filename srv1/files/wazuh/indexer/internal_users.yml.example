@@ -7,13 +7,13 @@ _meta:
   config_version: 2
 
 admin:
-  hash: "$2y$12$RClk34ZvNxA07La.PzCxCews2BqvJfTQl7ZNpVFv/txL885uq55e6"
+  hash: "REPLACE_BEFORE_USE"
   reserved: true
   backend_roles:
     - "admin"
   description: "Admin user"
 
 kibanaserver:
-  hash: "$2y$12$2v3kzmEkVEoTgjX3RnhDsuwv0lyro28PJe1q8LqgLHIf4G2W6inci"
+  hash: "REPLACE_BEFORE_USE"
   reserved: true
   description: "Wazuh Dashboard user"

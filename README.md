@@ -4,7 +4,7 @@ Multi-site homelab Infrastructure as Code managing two Docker Compose stacks wit
 
 | Stack | Host | Purpose |
 |-------|------|---------|
-| [`srv1/`](srv1/) | `geekom-ubuntu` (Germany Mini PC) | 16 containers: core apps, static sites, Prometheus/Grafana, Wazuh 4.14.10 SIEM |
+| [`srv1/`](srv1/) | `geekom-ubuntu` (Germany Mini PC) | 16 containers: core apps, static sites, Prometheus/Grafana, Wazuh 4.14.12 SIEM |
 | [`srv2/`](srv2/) | Brazil Raspberry Pi (Debian 13 Trixie ARM64, USB boot) | 8 containers: AdGuard Home, VictoriaMetrics, Grafana, probes, Tailscale subnet router |
 | [`terraform/`](terraform/) | Shared Cloudflare state | Both tunnels (`homelab`, `homelab-srv2`), DNS records, Zero Trust Access OTP, WAF/edge hardening |
 
@@ -74,7 +74,7 @@ graph TB
     WD --> WI & WM
     WM -->|alerts| N8N
     N8N -->|push| GOT
-    AGENT -->|1514/1515| WM
+    AGENT -->|1514| WM
     BE -.->|probes public sites| CF
 ```
 
@@ -246,7 +246,7 @@ A full `tofu plan` is clean. The Grafana Access app has an extra `allow-mcp` pol
 | **blackbox-exporter** | HTTP/ICMP probes | Internal only | - |
 | **speedtest-exporter** | Internet speed metrics | Internal only | - |
 | **wazuh-indexer** | OpenSearch alert storage | Internal only | - |
-| **wazuh-manager** | SIEM analysis engine | Internal only | 1514, 1515, 55000 |
+| **wazuh-manager** | SIEM analysis engine | Internal only | localhost 1514, 55000 |
 | **wazuh-dashboard** | Security monitoring UI | `https://wazuh.domain.com` | - |
 | **tolon-site** | Static results page of the Tolon icon poll ([details](srv1/apps/tolon-site/README.md)) | `https://tolon.domain.com` | - |
 | **site** | Personal site, static pages and CV PDFs | `https://domain.com` (`www.` redirects) | - |
@@ -311,15 +311,19 @@ git clone https://github.com/danielpsf/homelab.git
 cd homelab
 
 # 3. Restore the key from your external backup (decode the base64-encoded key back to a file)
-echo '<base64-key>' | base64 -d > /tmp/homelab-git-crypt-key
-
-# 4. Unlock the repository
-git-crypt unlock /tmp/homelab-git-crypt-key
-
-# 5. Verify and clean up
-git-crypt status          # should show "encrypted:" for protected files
-file srv1/files/wazuh/rules/local_rules.xml   # should show "XML" or "text"
-rm /tmp/homelab-git-crypt-key
+# Paste the Base64 value at the hidden prompt in Bash.
+(
+  set -eu
+  umask 077
+  key=$(mktemp)
+  trap 'rm -f "$key"' EXIT
+  read -rs -p "Key: " encoded
+  printf '%s' "$encoded" | base64 -d > "$key"
+  unset encoded
+  git-crypt unlock "$key"
+  git-crypt status -e
+  file srv1/files/wazuh/rules/local_rules.xml
+)
 ```
 
 **To add more encrypted files:** Add a pattern to `.gitattributes`, then `git rm --cached <file> && git add <file>` to re-stage it through the encryption filter.
@@ -362,7 +366,7 @@ homelab/
 │       ├── homepage/               # Services (incl. Brazil srv2 group), settings, widgets
 │       ├── n8n/workflows/          # Sanitized Wazuh AI triage workflow
 │       ├── prometheus/             # Scrape configs, blackbox, pinghosts
-│       └── wazuh/                  # ossec.conf, 4.14.10 indexer/dashboard configs, encrypted local_rules.xml
+│       └── wazuh/                  # ossec.conf, 4.14.12 indexer/dashboard configs, encrypted local_rules.xml
 ├── srv2/                           # Brazil Raspberry Pi (ARM64), name: homelab-srv2 (see srv2/README.md)
 │   ├── README.md
 │   ├── docker-compose.yml          # 8 ARM64 services
@@ -500,15 +504,9 @@ Five pre-provisioned dashboards are included in `srv1/`:
 
 ## Updating Wazuh Password Hashes
 
-The `srv1/files/wazuh/indexer/internal_users.yml` file contains bcrypt-hashed passwords. When deploying your own instance, regenerate them:
+Restore `srv1/secrets/internal_users.yml` from the encrypted backup before starting the indexer. For a new installation, copy `srv1/files/wazuh/indexer/internal_users.yml.example` there and replace both placeholders with distinct bcrypt hashes. Restrict the file to the indexer UID (0600). Keep passwords in the vault. Existing clusters require applying the internal users configuration with the Wazuh security administration tool and updating clients together.
 
-```bash
-# Generate a bcrypt hash for your password
-docker run --rm -it amazon/opendistro-for-elasticsearch \
-  /usr/share/elasticsearch/plugins/opendistro_security/tools/hash.sh -p 'YourNewPassword'
-```
-
-Replace the `hash` values in `internal_users.yml` with the output.
+Enrollment is disabled. Restore the existing agent keys for disaster recovery. The agent connects on 127.0.0.1:1514.
 
 ## License
 

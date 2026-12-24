@@ -1,0 +1,54 @@
+name: Security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check tracked files and git-crypt protection
+        run: |
+          python3 -I - <<'PY'
+          from pathlib import PurePosixPath
+          from subprocess import check_output
+
+          files = check_output(["git", "ls-files", "-z", "--", "srv1", "terraform", ".github"])
+          for path in map(PurePosixPath, files.decode().split("\0")):
+              if (path.name == ".env" or path.name.startswith(".env.") and path.name != ".env.sample"
+                      or path.name.endswith((".tfvars", ".tfvars.json")) or ".tfstate" in path.name
+                      or ".local" in path.parts or "secrets" in path.parts):
+                  raise SystemExit(f"Private file tracked by Git: {str(path)!r}")
+
+          rules = "srv1/files/wazuh/rules/local_rules.xml"
+          if check_output(["git", "check-attr", "filter", "--", rules]).strip() != f"{rules}: filter: git-crypt".encode():
+              raise SystemExit("Missing git-crypt filter on Wazuh rules")
+          blob = check_output(["git", "show", f"HEAD:{rules}"])
+          if not blob.startswith(b"\0GITCRYPT\0"):
+              raise SystemExit("Wazuh rules must be encrypted in Git")
+          PY
+
+      - name: Check for secrets in commit history
+        run: |
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            --output "$archive"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact=100 --log-opts="HEAD -- srv1 terraform .github"
+
+      - name: Verify server hardening
+        run: python3 -m unittest discover -s tests -p 'test_hardening.py' -v

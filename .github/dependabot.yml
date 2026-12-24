@@ -1,0 +1,17 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: terraform
+    directory: /terraform
+    schedule:
+      interval: weekly
+
+  # Images supplied only by the private .env need a separate update process.
+  - package-ecosystem: docker-compose
+    directory: /srv1
+    schedule:
+      interval: weekly
