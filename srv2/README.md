@@ -15,7 +15,9 @@ Docker Compose stack (`name: homelab-srv2`) running on a USB-booted Debian 13 (T
 | **blackbox-exporter** | ICMP (`pinghosts.yaml`) and HTTP probes | Internal (`monitoring`) | - |
 | **speedtest-exporter** | Periodic bandwidth, ping, and jitter tests (every 30m) | Internal (`monitoring`) | - |
 
-> **Note on `adguard-exporter`:** `ebrianne/adguard-exporter:latest` publishes `linux/arm64` images but has not been updated upstream since 2022-02-12. On first startup, confirm it scrapes `adguardhome:3000` with `adguard_port=3000` (if the binary predates that flag, pass `adguard_hostname=adguardhome:3000` instead).
+| **loki** | Log store (90-day retention, filesystem TSDB v13) | Internal (`monitoring`) + localhost | `127.0.0.1:3100` |
+| **tplink-exporter** | TP-Link EasyMesh controller/satellite metrics + syslog->Loki forwarder + UDP `:5140` listener | Internal (`monitoring`) | - |
+See the [network handbook](../docs/network.md) for incident diagnosis, recovery order and vendor references.
 
 ## Hardware & USB Boot Notes
 
@@ -63,7 +65,7 @@ Approve the subnet route in the Tailscale admin console, then record the Pi's `1
 Render the live config (gitignored, mode `0600`) after filling `srv2/.env`:
 
 ```bash
-cp .env.sample .env
+test -e .env || cp .env.sample .env
 # Edit .env with CLOUDFLARE_TUNNEL_TOKEN, ADGUARD_ADMIN_PASSWORD, GRAFANA_ADMIN_PASSWORD
 ./scripts/render-adguard-config.py
 ```
@@ -100,3 +102,14 @@ Pre-provisioned from `files/grafana/provisioning/dashboards/`:
 - **Raspberry Pi Host Health (srv2)** — CPU, memory, root `/`, load average, USB disk I/O, network RX/TX, CPU temperature, uptime
 
 VictoriaMetrics stores 12 months of metrics with `-memory.allowedBytes=256MB` and scrapes all targets via `-promscrape.config=/etc/prometheus/prometheus.yml`.
+- **TP-Link EasyMesh & Wi-Fi (Brazil)** — controller CPU/RAM/WAN/ports, 4 EasyMesh nodes, LAN ping latency and failed probe percentage, satellite security posture (password init / SSH / Telnet), connected clients, Wi-Fi radios & features, and live Loki router logs (`{job="tplink-easymesh"}`)
+
+## Declarative EasyMesh IaC
+
+Use the [vault workflow](../scripts/VAULT.md) from the repository root. The public network example is synthetic. Live exports belong outside Git. Generate private ping targets with `python3 scripts/vault.py targets mesh` before deploying the Prometheus files. Copy the generated file separately to the Pi under `files/prometheus/`. Git ignores it.
+
+The AX72 allows one administrator at a time. During a CLI or browser session the Pi can miss a poll. Check `tplink_exporter_session_busy` and `tplink_exporter_scrape_success` alongside ICMP before diagnosing a network outage. Loki ingests controller logs. Delayed or future entries keep the original time in `router_time`. The satellite UDP listener is internal to Docker and cannot receive LAN traffic.
+
+Restore is partial. Run `iac plan` first, then apply one reviewed section at a time. Supported settings include LED, time, auto-upgrade, UPnP, mesh enablement and names, DHCP settings and reservation additions or updates, main and IoT Wi-Fi, guest isolation, NAT ALG and DMZ. PPPoE needs `--include-wan`. The tool checks for remaining drift after writing. Changes are sequential, so an interrupted restore can leave partial changes.
+
+Keep LAN addressing, membership and pairing, access lists, QoS, port forwarding and triggering, guest radio profiles, LED schedules, WAN port selection and advanced radio settings on the manual checklist. Keep the private environment file with the matching YAML revision. Export replaces the local snapshot. The Pi backup is a separate copy and does not automatically follow later exports.

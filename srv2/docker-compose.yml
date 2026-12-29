@@ -8,6 +8,8 @@ volumes:
   adguard_work:
   victoriametrics_data:
   grafana_data:
+  loki_data:
+  tplink_exporter_state:
 
 services:
   cloudflared:
@@ -187,3 +189,66 @@ services:
       timeout: 10s
       retries: 3
       start_period: 30s
+
+  loki:
+    image: ${LOKI_IMAGE:-grafana/loki:3.4.2}
+    container_name: loki
+    restart: unless-stopped
+    command:
+      - -config.file=/etc/loki/loki-config.yml
+    ports:
+      - "127.0.0.1:3100:3100/tcp"
+    volumes:
+      - ./files/loki/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - loki_data:/loki
+    networks:
+      - monitoring
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp
+    mem_limit: 192m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3100/ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  tplink-exporter:
+    image: ${TPLINK_EXPORTER_IMAGE:-python:3.13-alpine}
+    container_name: tplink-exporter
+    restart: unless-stopped
+    depends_on:
+      - loki
+    command: ["python3", "-u", "/app/exporter.py"]
+    environment:
+      - TZ=${TZ:-America/Sao_Paulo}
+      - TPLINK_ROUTER_HOST=${TPLINK_ROUTER_HOST:-192.168.0.1}
+      - TPLINK_ROUTER_PASSWORD=${TPLINK_ROUTER_PASSWORD}
+      - TPLINK_SATELLITE_HOSTS=${TPLINK_SATELLITE_HOSTS:-}
+      - LOKI_PUSH_URL=http://loki:3100/loki/api/v1/push
+      - STATE_DIR=/state
+    volumes:
+      - ./apps/tplink-exporter:/app:ro
+      - tplink_exporter_state:/state
+    networks:
+      - monitoring
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp
+    mem_limit: 96m
+    cpus: 0.75
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "-T", "3", "http://127.0.0.1:9721/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s

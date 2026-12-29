@@ -5,8 +5,10 @@ Multi-site homelab Infrastructure as Code managing two Docker Compose stacks wit
 | Stack | Host | Purpose |
 |-------|------|---------|
 | [`srv1/`](srv1/) | `geekom-ubuntu` (Germany Mini PC) | 16 containers: core apps, static sites, Prometheus/Grafana, Wazuh 4.14.12 SIEM |
-| [`srv2/`](srv2/) | Brazil Raspberry Pi (Debian 13 Trixie ARM64, USB boot) | 8 containers: AdGuard Home, VictoriaMetrics, Grafana, probes, Tailscale subnet router |
+| [`srv2/`](srv2/) | Brazil Raspberry Pi (Debian 13 Trixie ARM64, USB boot) | AdGuard Home, VictoriaMetrics, Grafana, Loki, EasyMesh telemetry and a Tailscale subnet router |
 | [`terraform/`](terraform/) | Shared Cloudflare state | Both tunnels (`homelab`, `homelab-srv2`), DNS records, Zero Trust Access OTP, WAF/edge hardening |
+
+[Brazil network handbook](docs/network.md) · [Vault recovery](scripts/VAULT.md) · [Mesh skill](skills/tplink-easymesh/SKILL.md)
 
 ## Architecture
 

@@ -24,6 +24,12 @@ scrape_configs:
     static_configs:
       - targets: ['speedtest-exporter:9798']
 
+  - job_name: 'tplink-easymesh'
+    scrape_interval: 30s
+    scrape_timeout: 20s
+    static_configs:
+      - targets: ['tplink-exporter:9721']
+
   - job_name: 'service-health'
     metrics_path: /probe
     scrape_interval: 30s
@@ -33,6 +39,7 @@ scrape_configs:
       - targets:
           - http://adguardhome:3000
           - http://grafana:3000
+          - http://loki:3100/ready
         labels:
           probe_group: homelab-srv2
     relabel_configs:
@@ -76,6 +83,7 @@ scrape_configs:
     file_sd_configs:
       - files:
           - pinghosts.yaml
+          - mesh-*.yaml
     relabel_configs:
       - source_labels: [__address__]
         regex: '(.*);(.*);(.*);(.*);(.*)'
