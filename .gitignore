@@ -42,3 +42,12 @@ Thumbs.db
 .local/
 **/.local/
 
+
+# Private EasyMesh overrides
+/srv2/network/network.env
+/srv2/network/credentials.env
+/srv2/network/easymesh.yaml
+/srv2/network/network.env.sample
+/srv2/files/prometheus/mesh-*.yaml
+__pycache__/
+*.pyc
