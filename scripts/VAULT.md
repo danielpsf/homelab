@@ -28,3 +28,7 @@ Use `seed` in place of `check` only to enroll a missing scope. It creates a note
 Additional scopes are opt-in. Use srv1 for its environment, portainer for portainer_admin_password, wazuh for internal_users.yml and terraform for terraform.tfvars. Preserve the existing n8n encryption key. Treat Terraform state, Wazuh keys and certificates as separate encrypted backups. Large files need separate backup storage. The wrapper limits new notes to 9500 bytes.
 
 Before publishing run both unit suites and scan the proposed Git files. Never stage private exports, generated targets, session keys or rendered configuration, even with force-add.
+
+## Satellite additions
+
+The [onboarding wrapper](../docs/satellite-onboarding.md) is the scoped exception to manual note updates. With explicit apply and a local session, it checks both original snapshots, verifies controller and monitoring changes in stages, and refreshes the personal mesh and srv2 notes. It stops on disagreement. The read-only vault runner and seed behavior are unchanged.

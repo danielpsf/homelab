@@ -8,6 +8,10 @@ The ISP terminates on the Archer controller, which owns the WAN session, DHCP an
 
 Local clients use AdGuard Home. Remote administrative access uses Cloudflare Tunnel with Access or an authorized Tailscale route. Verify the path in use before debugging a login problem. The Pi also advertises the LAN subnet. The Germany stack is independent of mesh polling and controller logs.
 
+## Adding a satellite
+
+Follow the [wired satellite onboarding guide](satellite-onboarding.md) for pairing, discovery, reservation, monitoring, recovery and management access.
+
 ## Address plan
 
 The [example](../srv2/network/easymesh.example.yaml) uses the documentation subnet `192.0.2.0/24`. Substitute the private LAN prefix before deployment. Treat these as target roles. Check actual leases and hardware addresses in the private inventory.

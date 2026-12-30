@@ -50,6 +50,9 @@ jobs:
           tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
           "$RUNNER_TEMP/gitleaks" git --no-banner --redact=100 --log-opts="HEAD -- srv1 srv2 skills scripts terraform .github"
 
+      - name: Install YAML support for mesh tests
+        run: python3 -m pip install PyYAML==6.0.3
+
       - name: Verify server hardening
         run: |
           python3 -m unittest discover -s tests -v
