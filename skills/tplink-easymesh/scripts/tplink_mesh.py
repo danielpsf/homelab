@@ -1202,9 +1202,30 @@ def _cmd_iac_apply(args: argparse.Namespace) -> None:
     _print_json({"applied": changes})
 
 
+def _cmd_satellite_lifecycle(args):
+    from onboarding import run
+    result = run(sys.modules[__name__], args)
+    if args.json:
+        _print_json(result)
+    else:
+        for key, value in result.items():
+            print(f"{key}: {value}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="tplink_mesh.py")
     sub = parser.add_subparsers(dest="cmd", required=True)
+
+    for action in ("discover", "onboard", "verify"):
+        p = sub.add_parser(action, allow_abbrev=False, help="Manage an already paired wired satellite")
+        p.add_argument("--json", action="store_true")
+        if action != "discover":
+            p.add_argument("--location", required=True)
+        if action == "onboard":
+            p.add_argument("--plan-id", help="Require the exact satellite and addresses from the dry run")
+            p.add_argument("--name", help="Optional display name ending with ' - LOCATION'")
+            p.add_argument("--yes", action="store_true", help="Apply the plan after checking the LAN from srv2")
+        p.set_defaults(func=_cmd_satellite_lifecycle)
 
     for name, fn in (
         ("status", _cmd_status),

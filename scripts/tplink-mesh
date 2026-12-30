@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Run the local mesh skill and checkpoint a verified addition through recovery."""
+import argparse
+import base64
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import vault
+
+CLI = HERE.parent / "skills/tplink-easymesh/scripts/tplink_mesh.py"
+CONFIG = Path.home() / ".config/tplink-easymesh"
+STATE = CONFIG / "onboarding.json"
+PREVIEW = CONFIG / "onboarding-preview.json"
+
+
+def clean():
+    return {k: v for k, v in os.environ.items() if not k.startswith(("BW_", "TPLINK_"))}
+
+
+def run(script, *args):
+    subprocess.run([sys.executable, str(script), *args], env=clean(), check=True)
+
+
+def read_pi():
+    result = subprocess.run(["ssh", "-o", "BatchMode=yes", "srv2", "cat ~/homelab/srv2/.env"],
+                            env=clean(), capture_output=True, timeout=30, check=True)
+    return vault.validate("srv2", {".env": result.stdout.decode()})
+
+
+def digest(files):
+    return hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
+
+
+def note(scope):
+    title = f"Homelab / {scope} / v1"
+    rows = [r for r in json.loads(vault.bw("list", "items", "--search", title))
+            if r["name"] == title and not r.get("deletedDate")]
+    if len(rows) != 1 or rows[0]["type"] != 2 or rows[0].get("organizationId"):
+        raise SystemExit("Expected one personal recovery note for " + scope)
+    item = rows[0]
+    return item, vault.validate(scope, json.loads(item["notes"]))
+
+
+def save(state, path):
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as f:
+        json.dump(state, f)
+    os.replace(f.name, path)
+
+
+def publish(scope, files, before):
+    vault.bw("sync")
+    item, current = note(scope)
+    if files == current:
+        return
+    if digest(current) != before:
+        raise SystemExit(scope + " changed in Bitwarden. Reconcile before continuing.")
+    item["notes"] = json.dumps(vault.validate(scope, files), ensure_ascii=False)
+    if len(item["notes"].encode()) > 9500:
+        raise SystemExit("Recovery note too large")
+    vault.bw("edit", "item", item["id"], payload=base64.b64encode(json.dumps(item).encode()))
+    vault.bw("sync")
+    if note(scope)[1] != files:
+        raise SystemExit("Recovery verification failed for " + scope)
+
+
+def preview(args):
+    if STATE.exists():
+        raise SystemExit("A previous onboarding is pending. Resume it or reconcile the checkpoint first.")
+    PREVIEW.unlink(missing_ok=True)
+    name = ["--name", args.name] if args.name else []
+    result = subprocess.run([sys.executable, str(CLI), "onboard", "--location", args.location,
+                             *name, "--json"], env=clean(), stdout=subprocess.PIPE, check=True)
+    plan = json.loads(result.stdout)
+    save({"target": [args.location, args.name], "plan_id": plan.pop("plan_id")}, PREVIEW)
+    for key, value in plan.items():
+        print(f"{key}: {value}")
+
+
+def onboard(args):
+    if not os.environ.get("BW_SESSION"):
+        raise SystemExit("Unlock Bitwarden locally before applying. No changes made.")
+    target = [args.location, args.name]
+    if STATE.exists():
+        state = json.loads(STATE.read_text())
+        if state["target"] != target:
+            raise SystemExit("Finish the pending location first. See the onboarding runbook.")
+    else:
+        if not PREVIEW.is_file():
+            raise SystemExit("Preview this location without --yes first.")
+        approved = json.loads(PREVIEW.read_text())
+        if approved["target"] != target or not approved["plan_id"]:
+            raise SystemExit("Preview this location and name first.")
+        name = ["--name", args.name] if args.name else []
+        run(CLI, "onboard", "--location", args.location, *name, "--plan-id", approved["plan_id"])
+        run(HERE / "mesh_sync.py", "--file", str(CONFIG / "easymesh.yaml"))
+        vault.bw("sync")
+        state = dict(approved, stage="controller")
+        for scope, files in (("mesh", vault.local("mesh", CONFIG)), ("srv2", read_pi())):
+            if note(scope)[1] != files:
+                raise SystemExit(scope + " differs from Bitwarden. Reconcile before applying.")
+            state[scope] = digest(files)
+        save(state, STATE)
+    location = ["--location", args.location]
+    if state["stage"] == "controller":
+        if digest(vault.local("mesh", CONFIG)) != state["mesh"]:
+            raise SystemExit("Inventory changed. Review the controller and checkpoint before retrying.")
+        name = ["--name", args.name] if args.name else []
+        run(CLI, "onboard", *location, *name, "--plan-id", state["plan_id"], "--yes")
+        state["stage"] = "verify"
+        state["desired"] = digest(vault.local("mesh", CONFIG))
+        save(state, STATE)
+    mesh = vault.local("mesh", CONFIG)
+    if digest(mesh) != state["desired"]:
+        raise SystemExit("Local mesh changed during onboarding. Review the checkpoint.")
+    run(CLI, "verify", *location)
+    publish("mesh", mesh, state["mesh"])
+    if state["stage"] == "verify":
+        if digest(read_pi()) != state["srv2"]:
+            raise SystemExit("Pi environment changed. Review before monitoring sync.")
+        state["stage"] = "monitoring"
+        save(state, STATE)
+    run(HERE / "mesh_sync.py", "--file", str(CONFIG / "easymesh.yaml"), "--yes")
+    current = read_pi()
+    # Only the satellite list belongs to this operation.
+    _, previous = note("srv2")
+    def unrelated(files):
+        return [s for s in files[".env"].splitlines() if not s.startswith("TPLINK_SATELLITE_HOSTS=")]
+    if unrelated(previous) != unrelated(current):
+        raise SystemExit("Other Pi settings changed. Vault copy preserved.")
+    publish("srv2", current, state["srv2"])
+    subprocess.run([sys.executable, str(HERE / "vault.py"), "targets", "mesh"], check=True)
+    PREVIEW.unlink(missing_ok=True)
+    STATE.unlink()
+    print("Controller, monitoring and both recovery notes verified. Update the private inventory.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    sub = parser.add_subparsers(dest="command", required=True)
+    for cmd in ("discover", "onboard", "verify"):
+        p = sub.add_parser(cmd, allow_abbrev=False)
+        if cmd != "discover":
+            p.add_argument("--location", required=True)
+        if cmd == "onboard":
+            p.add_argument("--name")
+            p.add_argument("--yes", action="store_true", help="Apply, verify, sync monitoring and Bitwarden")
+    args = parser.parse_args()
+    if args.command == "onboard":
+        with CONFIG.joinpath(".onboard.lock").open("a") as inventory:
+            fcntl.flock(inventory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if args.yes:
+                onboard(args)
+            else:
+                preview(args)
+    else:
+        run(CLI, *sys.argv[1:])
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (subprocess.SubprocessError, OSError, ValueError, KeyError):
+        sys.exit("Step failed. Check connectivity and private configuration. Resume with the same command.")
