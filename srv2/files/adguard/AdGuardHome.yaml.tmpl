@@ -46,6 +46,7 @@ dns:
   trusted_proxies:
     - 127.0.0.0/8
     - ::1/128
+    - 172.16.0.0/12
   cache_size: 8388608
   cache_ttl_min: 0
   cache_ttl_max: 0
@@ -121,7 +122,16 @@ filters:
     name: Phishing Army
     id: 5
 whitelist_filters: []
-user_rules: []
+user_rules:
+  - "|dns-br.__ADGUARD_DOMAIN__^$client=__ADGUARD_LAN_NETWORK__|127.0.0.0/8,dnstype=A,dnsrewrite=NOERROR;A;__ADGUARD_LAN_IPV4__"
+  - "|adguard-br.__ADGUARD_DOMAIN__^$client=__ADGUARD_LAN_NETWORK__|127.0.0.0/8,dnstype=A,dnsrewrite=NOERROR;A;__ADGUARD_LAN_IPV4__"
+  - "|grafana-br.__ADGUARD_DOMAIN__^$client=__ADGUARD_LAN_NETWORK__|127.0.0.0/8,dnstype=A,dnsrewrite=NOERROR;A;__ADGUARD_LAN_IPV4__"
+  - "|dns-br.__ADGUARD_DOMAIN__^$client=100.64.0.0/10|172.16.0.0/12,dnstype=A,dnsrewrite=NOERROR;A;__ADGUARD_TAILSCALE_IPV4__"
+  - "|adguard-br.__ADGUARD_DOMAIN__^$client=100.64.0.0/10|172.16.0.0/12,dnstype=A,dnsrewrite=NOERROR;A;__ADGUARD_TAILSCALE_IPV4__"
+  - "|grafana-br.__ADGUARD_DOMAIN__^$client=100.64.0.0/10|172.16.0.0/12,dnstype=A,dnsrewrite=NOERROR;A;__ADGUARD_TAILSCALE_IPV4__"
+  - "|dns-br.__ADGUARD_DOMAIN__^$dnstype=AAAA|HTTPS|SVCB,dnsrewrite=NOERROR;;"
+  - "|adguard-br.__ADGUARD_DOMAIN__^$dnstype=AAAA|HTTPS|SVCB,dnsrewrite=NOERROR;;"
+  - "|grafana-br.__ADGUARD_DOMAIN__^$dnstype=AAAA|HTTPS|SVCB,dnsrewrite=NOERROR;;"
 dhcp:
   enabled: false
   interface_name: ""
@@ -163,9 +173,7 @@ filtering:
   blocking_mode: default
   parental_block_host: family-block.dns.adguard.com
   safebrowsing_block_host: standard-block.dns.adguard.com
-  rewrites:
-    - domain: dns-br.__ADGUARD_DOMAIN__
-      answer: 192.168.0.212
+  rewrites: []
   safe_fs_patterns:
     - /opt/adguardhome/work/userfilters/*
   safebrowsing_cache_size: 1048576

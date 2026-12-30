@@ -97,3 +97,58 @@ class ScrapeStatus(unittest.TestCase):
                 self.assertNotIn('tplink_controller_cpu_percent', metrics)
                 self.assertEqual('tplink_controller_up{' in metrics, not busy)
                 client.logout.assert_called_once()
+
+
+class SatelliteAddress(unittest.TestCase):
+    def setUp(self):
+        self.node = {"ip": "192.0.2.247", "mac": "02-00-5E-00-53-04", "name": "Node",
+                     "role": "satellite_router", "status": "connected", "link_speed_wire": 1024000}
+        self.lease = {"ipaddr": "192.0.2.4", "macaddr": "00-00-5E-00-53-04", "leasetime": "2:0:0"}
+        self.reservation = {"ip": "192.0.2.4", "mac": "00:00:5e:00:53:04", "enable": "on"}
+        hosts = patch.object(exporter, "SATELLITE_HOSTS", ["192.0.2.4"])
+        hosts.start()
+        self.addCleanup(hosts.stop)
+
+    def test_confirmed_timed_lease(self):
+        self.assertEqual(exporter._monitoring_ip(self.node, [self.node], [self.lease], [self.reservation]),
+                         self.lease["ipaddr"])
+
+    def test_confirmed_override_records_mismatch_and_probes_only_new_ip(self):
+        self.lease["leasetime"] = "Permanent"
+        with patch.object(exporter, "CLIENT") as client, \
+                patch.object(exporter, "STATE", exporter.ExporterState()), \
+                patch.object(exporter, "_required_read") as read, \
+                patch.object(exporter.EX1500SatelliteClient, "probe_posture") as probe:
+            read.side_effect = [{}, [], {}, {}, [self.node], [self.lease], [self.reservation], {}, {}, {}]
+            client.upnp_wan_counters.return_value = {}
+            probe.return_value = {"model": "EX1500", "http_up": True, "ssh_open": False,
+                                  "telnet_open": False, "password_initialized": None}
+            exporter.collect_once()
+            metrics = exporter.STATE.metrics_bytes.decode()
+            self.assertIn('tplink_mesh_node_topology_ip_mismatch{ip="192.0.2.4",reported_ip="192.0.2.247"} 1.0', metrics)
+            self.assertIn('tplink_mesh_node_backhaul_speed_mbps{ip="192.0.2.4"', metrics)
+            self.assertEqual(metrics.count("192.0.2.247"), 1)
+            self.assertEqual(exporter.STATE.satellite_ips, {"192.0.2.4"})
+            probe.assert_called_once_with("192.0.2.4", timeout=2.0)
+
+    def test_incomplete_or_ambiguous_evidence_keeps_reported_ip(self):
+        n, l, r = self.node, self.lease, self.reservation
+        other = "00-00-5E-00-53-05"
+        for nodes, leases, reservations in [
+            ([n], [], [r]), ([n], [l], []),
+            ([n], [l], [dict(r, enable="off")]),
+            ([n], [dict(l, leasetime="0:00:00")], [r]),
+            ([n], [dict(l, leasetime="unknown")], [r]),
+            ([n], [dict(l, macaddr=other)], [r]),
+            ([n], [l], [dict(r, mac=n["mac"])]),
+            ([n], [l, dict(l, ipaddr="192.0.2.5")], [r]),
+            ([n], [l, dict(l, macaddr=other)], [r]),
+            ([n], [l], [r, dict(r, mac=other)]),
+            ([n], [l], [r, dict(r, ip="192.0.2.5")]),
+            ([n, dict(n, ip=r["ip"], mac=other)], [l], [r]),
+            ([n, dict(n, ip="192.0.2.5")], [l], [r]),
+            ([dict(n, role="main_router")], [l], [r]),
+            ([n], [dict(l, ipaddr="192.0.2.5")], [dict(r, ip="192.0.2.5")]),
+        ]:
+            with self.subTest(nodes=nodes, leases=leases, reservations=reservations):
+                self.assertEqual(exporter._monitoring_ip(nodes[0], nodes, leases, reservations), n["ip"])

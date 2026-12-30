@@ -10,10 +10,44 @@ easymesh:
       role: main_router
       ip: 192.0.2.1
       mac: ${TPLINK_MAC_NODE_1}
+    - name: Node 2
+      role: satellite_router
+      ip: 192.0.2.2
+      mac: ${TPLINK_MAC_NODE_2}
+    - name: Node 3
+      role: satellite_router
+      ip: 192.0.2.3
+      mac: ${TPLINK_MAC_NODE_3}
+    - name: Node 4
+      role: satellite_router
+      ip: 192.0.2.4
+      mac: ${TPLINK_MAC_NODE_4}
 lan:
   ip: 192.0.2.1
 dhcp:
-  reservations: []
+  enabled: true
+  pool_start: 192.0.2.100
+  pool_end: 192.0.2.253
+  lease_time_minutes: '120'
+  gateway: 192.0.2.1
+  primary_dns: 192.0.2.10
+  reservations:
+    - hostname: sat2
+      ip: 192.0.2.2
+      mac: ${TPLINK_MAC_DHCP_SAT2}
+      enable: true
+    - hostname: sat3
+      ip: 192.0.2.3
+      mac: ${TPLINK_MAC_DHCP_SAT3}
+      enable: true
+    - hostname: sat4
+      ip: 192.0.2.4
+      mac: ${TPLINK_MAC_DHCP_SAT4}
+      enable: true
+    - hostname: dns
+      ip: 192.0.2.10
+      mac: ${TPLINK_MAC_DHCP_DNS}
+      enable: true
 wifi:
   main_2g:
     ssid: ${TPLINK_WIFI_MAIN_SSID}

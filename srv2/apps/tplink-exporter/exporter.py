@@ -24,6 +24,7 @@ from tplink_core import (
     TPLinkAPIError,
     EX1500SatelliteClient,
     SyslogDeduper,
+    easymesh_mac_matches,
     format_loki_timestamp_ns,
     normalize_mac,
     syslog_entry_hash,
@@ -123,6 +124,36 @@ def _required_read(path: str, op: str = "read") -> Any:
     return data
 
 
+def _monitoring_ip(node, nodes, leases, reservations) -> str:
+    """Override stale topology only when DHCP, configuration and node identity agree."""
+    reported = str(node.get("ip", ""))
+    if node.get("role") != "satellite_router" or not SATELLITE_HOSTS or reported in SATELLITE_HOSTS:
+        return reported
+    mac = str(node.get("mac", ""))
+    matches = [l for l in leases if easymesh_mac_matches(mac, str(l.get("macaddr", "")))]
+    enabled = [r for r in reservations if _is_on(r.get("enable"))]
+    reserved = [r for r in enabled if easymesh_mac_matches(mac, str(r.get("mac", "")))]
+    if len(matches) != 1 or len(reserved) != 1:
+        return reported
+    lease, reservation = matches[0], reserved[0]
+    remaining = str(lease.get("leasetime", "")).strip()
+    if remaining.lower() != "permanent":
+        if not re.fullmatch(r"\d+:[0-5]?\d:[0-5]?\d", remaining) or not any(map(int, remaining.split(":"))):
+            return reported
+    ip = lease.get("ipaddr")
+    if not ip or ip == ROUTER_HOST or ip not in SATELLITE_HOSTS or ip != reservation.get("ip"):
+        return reported
+    # The mesh sets a virtual MAC bit. The two DHCP tables must agree exactly.
+    if normalize_mac(lease["macaddr"]) != normalize_mac(reservation["mac"]):
+        return reported
+    if any(n is not node and (n.get("ip") == ip or easymesh_mac_matches(mac, str(n.get("mac", ""))))
+           for n in nodes):
+        return reported
+    if sum(l.get("ipaddr") == ip for l in leases) != 1 or sum(r.get("ip") == ip for r in enabled) != 1:
+        return reported
+    return ip
+
+
 def collect_once(read_logs: bool = False) -> None:
     t0 = time.monotonic()
     mb = MetricBuilder()
@@ -195,7 +226,10 @@ def collect_once(read_logs: bool = False) -> None:
 
         if isinstance(mesh_nodes, list):
             for n in mesh_nodes:
-                nip = str(n.get("ip", ""))
+                nip = _monitoring_ip(n, mesh_nodes, leases, reservations)
+                reported = str(n.get("ip", ""))
+                if nip != reported:
+                    mb.add("tplink_mesh_node_topology_ip_mismatch", 1.0, {"ip": nip, "reported_ip": reported})
                 nmac = str(n.get("mac", ""))
                 nname = str(n.get("name", nip))
                 nmodel = str(n.get("model", ""))
