@@ -8,6 +8,28 @@ The ISP terminates on the Archer controller, which owns the WAN session, DHCP an
 
 Local clients use AdGuard Home. Remote administrative access uses Cloudflare Tunnel with Access or an authorized Tailscale route. Verify the path in use before debugging a login problem. The Pi also advertises the LAN subnet. The Germany stack is independent of mesh polling and controller logs.
 
+## Address plan
+
+The [example](../srv2/network/easymesh.example.yaml) uses the documentation subnet `192.0.2.0/24`. Substitute the private LAN prefix before deployment. Treat these as target roles. Check actual leases and hardware addresses in the private inventory.
+
+| Last octet | Assignment |
+|---|---|
+| .1 | Static controller and gateway. No DHCP reservation. |
+| .2–.4 | Three wired satellites, each reserved against its DHCP hardware address. |
+| .10 | Static Pi Ethernet and primary DNS. Keep the reservation as an inventory record where supported. |
+| .5–.9 and .11–.99 | Available for planned infrastructure after existing leases expire. |
+| .100–.253 | Dynamic DHCP clients with a two-hour lease. |
+
+### Changing addresses without interrupting DNS
+
+1. Save the controller export, host network profile and DNS configuration privately. Confirm independent access. Match each lease to its hardware address. EasyMesh can display a different virtual address.
+2. Check that the new Pi address is unused, including static inventory and ARP duplicate detection. Add it to the wired profile while retaining the old address. Protect both addresses from DHCP allocation throughout the overlap.
+3. Update `LAN_IPV4`, the three local AdGuard A records and any hardcoded DNS or log destinations. Preserve existing AdGuard customizations. Verify DNS and HTTPS at both addresses before changing DHCP’s primary DNS.
+4. Review the private DHCP plan. Confirm the controller honors reservations outside the pool before relying on them. Narrow the pool and let affected clients renew or reconnect individually. Deleting a lease on the router does not release the address on the client. Verify the destination is free before moving a satellite. Confirm its address after renewal, wired backhaul and reachability.
+5. Update the private mesh and Pi vault snapshots, regenerate private probe targets and check monitoring. Keep the old Pi address through the previous lease interval unless the lease table confirms every earlier dynamic lease expired or renewed. Check for residual DNS and HTTPS traffic to the old address before retiring it. Remove the alias before releasing its reservation. If checks fail, restore the old DNS answers and DHCP settings while both Pi addresses remain reachable.
+
+The controller can keep an old topology address after a lease changes. For recovery, the IaC exporter uses the satellite’s unique enabled DHCP reservation when available. The exporter uses the new address only when the configured satellite target, unique active lease, enabled reservation and device identity agree. It retains both addresses in `tplink_mesh_node_topology_ip_mismatch`. Check the reported address before replacing hardware. A Grafana alert for infrastructure address changes remains deferred.
+
 ## What to check first
 
 | Symptom | First evidence | Next action |

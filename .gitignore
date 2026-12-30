@@ -19,6 +19,7 @@ terraform/terraform.tfvars
 # AdGuard Home rendered config (contains admin bcrypt hash)
 srv2/files/adguard/conf/AdGuardHome.yaml
 srv2/files/adguard/certs/
+srv2/files/nginx/certs/
 
 # Runtime data
 data/

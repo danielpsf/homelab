@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -87,12 +88,26 @@ def main() -> int:
         return 1
 
     domain = env.get("DOMAIN", "danielpsf.net").strip() or "danielpsf.net"
+    try:
+        lan_ip = IPv4Address(env.get("LAN_IPV4", "").strip())
+        lan_network = IPv4Network((lan_ip, 24), strict=False)
+        if lan_ip in (lan_network.network_address, lan_network.broadcast_address) or lan_ip.is_loopback:
+            raise ValueError
+        tailscale_ip = IPv4Address(env.get("TAILSCALE_IPV4", "").strip() or "127.0.0.1")
+        if tailscale_ip.is_loopback:
+            tailscale_ip = lan_ip
+    except ValueError:
+        print("Check LAN_IPV4 (required /24 host) and TAILSCALE_IPV4 in srv2/.env.", file=sys.stderr)
+        return 1
     password_hash = hash_password(username, password)
     rendered = (
         TEMPLATE_FILE.read_text(encoding="utf-8")
         .replace("__ADGUARD_ADMIN_USER__", yaml_escape(username))
         .replace("__ADGUARD_PASSWORD_HASH__", yaml_escape(password_hash))
         .replace("__ADGUARD_DOMAIN__", yaml_escape(domain))
+        .replace("__ADGUARD_LAN_NETWORK__", str(lan_network))
+        .replace("__ADGUARD_LAN_IPV4__", str(lan_ip))
+        .replace("__ADGUARD_TAILSCALE_IPV4__", str(tailscale_ip))
     )
 
     OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)

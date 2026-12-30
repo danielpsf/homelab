@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
+from copy import deepcopy
 import json
 import os
 import pathlib
 import re
+import secrets
 import subprocess
 import sys
 import unicodedata
@@ -439,9 +442,8 @@ def _extract_live_state(client: ArcherAX72Client) -> dict[str, Any]:
 
 
 def _parameterize_for_export(live: dict[str, Any], existing_env: dict[str, str]) -> tuple[dict[str, Any], dict[str, str]]:
-    yaml_mod = _require_yaml()
     env = dict(existing_env)
-    doc = yaml_mod.safe_load(yaml_mod.safe_dump(live, sort_keys=False))
+    doc = deepcopy(live)
 
     stored = {}
     def _store(key: str, value: str) -> str:
@@ -463,14 +465,25 @@ def _parameterize_for_export(live: dict[str, Any], existing_env: dict[str, str])
     for node in doc["easymesh"]["nodes"]:
         raw_mac = node.get("mac", "")
         if raw_mac:
+            # The mesh status may lag DHCP. Export the intended address for recovery.
+            if node.get("role") == "satellite_router":
+                matches = [r for r in doc["dhcp"]["reservations"] if r.get("enable") and
+                           r.get("mac") and easymesh_mac_matches(raw_mac, r["mac"])]
+                if len(matches) == 1 and matches[0].get("ip"):
+                    node["ip"] = matches[0]["ip"]
             slug = _slugify(node.get("name") or node.get("ip") or "NODE")
             node["mac"] = _store(f"TPLINK_MAC_MESH_{slug}", raw_mac)
 
-    for res in doc["dhcp"]["reservations"]:
+    reservations = doc["dhcp"]["reservations"]
+    slugs = [_slugify(r.get("hostname") or r.get("ip") or "CLIENT") for r in reservations]
+    counts = Counter(slugs)
+    for res, slug in zip(reservations, slugs):
         res.pop("_key", None)
         raw_mac = res.get("mac", "")
         if raw_mac:
-            slug = _slugify(res.get("hostname") or res.get("ip") or "CLIENT")
+            # Some controllers assign the model name to every satellite.
+            if counts[slug] > 1 and res.get("ip"):
+                slug += "_" + _slugify(res["ip"])
             res["mac"] = _store(f"TPLINK_MAC_DHCP_{slug}", raw_mac)
 
     for prio in doc["qos"]["priorities"]:
@@ -579,6 +592,15 @@ def _onoff(flag: bool) -> str:
     return "on" if flag else "off"
 
 
+def _update_reservation(client, key, new, old):
+    # AX72 v2 returns keyless rows. Its web client creates a transient row ID
+    # and sends the original values alongside the edited values.
+    if not key:
+        key = secrets.token_urlsafe(16)[:21]
+        new, old = dict(new, key=key), dict(old, key=key)
+    return client.update("/admin/dhcps?form=reservation", key, new, old)
+
+
 def _apply_section(client: ArcherAX72Client, section: str, desired: dict[str, Any], live: dict[str, Any]) -> list[str]:
     applied: list[str] = []
     if section == "system":
@@ -668,8 +690,8 @@ def _apply_section(client: ArcherAX72Client, section: str, desired: dict[str, An
                     "comment": old.get("comment", ""),
                     "enable": _onoff(bool(old.get("enable", True))),
                 }
-                if payload != old_payload and old.get("_key"):
-                    client.update("/admin/dhcps?form=reservation", old["_key"], payload, old_payload)
+                if payload != old_payload:
+                    _update_reservation(client, old.get("_key"), payload, old_payload)
                     applied.append(f"dhcp_update:***->{r['ip']}")
     elif section == "wifi":
         d, c = desired["wifi"], live["wifi"]
@@ -930,7 +952,7 @@ def _cmd_dhcp_reserve(args: argparse.Namespace) -> None:
         payload = {"mac": mac, "ip": args.ip, "hostname": args.hostname, "comment": args.comment or args.hostname, "enable": "on"}
         for idx, row in enumerate(existing):
             if row.get("mac") and normalize_mac(row["mac"]) == mac:
-                _print_json(client.update("/admin/dhcps?form=reservation", row["key"], payload, {
+                _print_json(_update_reservation(client, row.get("key"), payload, {
                     "mac": normalize_mac(row["mac"]),
                     "ip": row["ip"],
                     "hostname": row.get("hostname", ""),
